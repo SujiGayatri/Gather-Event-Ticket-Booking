@@ -1,32 +1,24 @@
-import express from 'express';
-import cors from 'cors';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import { transaction } from './db.js';
-const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
-const positive=n=>Number.isSafeInteger(n)&&n>0;
-const clean=v=>typeof v==='string'?v.trim():'';
-const money=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&Math.abs(n*100-Math.round(n*100))<0.000001&&Number.isSafeInteger(Math.round(n*100));
-const eventView=e=>({...e,price:e.price/100});
-export function createApp(db,secret) {
- if(!secret) throw new Error('JWT_SECRET required');
- const app=express(); app.use(cors()); app.use(express.json());
- const auth=(req,res,next)=>{try {const token=req.headers.authorization?.split(' '); if(token?.[0]!=='Bearer') throw Error(); const {sub}=jwt.verify(token[1],secret); req.user=db.prepare('SELECT id,name,email,role FROM users WHERE id=?').get(Number(sub)); if(!req.user) throw Error(); next();}catch{next(Object.assign(Error('Authentication required'),{status:401}));}};
- const admin=(req,res,next)=>req.user.role==='admin'?next():next(Object.assign(Error('Admin access required'),{status:403}));
- const getEvent=id=>{const e=db.prepare('SELECT * FROM events WHERE id=? AND deleted=0').get(id); if(!e) fail(404,'Event not found'); return e;};
- const validateEvent=b=>{const {code,name,venue,category}=Object.fromEntries(['code','name','venue','category'].map(k=>[k,clean(b[k])])); const date=new Date(b.date); if(!code||!name||!venue||!category||!b.date||!Number.isFinite(date.getTime())||!money(b.price)||!Number.isSafeInteger(b.seats)||b.seats<0) fail(400,'Valid code, name, venue, category, date, price and seats required'); return [code.toUpperCase(),name,venue,category,date.toISOString(),Math.round(b.price*100),b.seats];};
- app.post('/api/auth/register',(req,res)=>{const name=clean(req.body.name),email=clean(req.body.email).toLowerCase(),password=req.body.password; if(!name||!/^\S+@\S+\.\S+$/.test(email)||typeof password!=='string'||password.length<8||Buffer.byteLength(password)>72) fail(400,'Valid name, email and password (8–72 bytes) required'); if(db.prepare('SELECT id FROM users WHERE email=?').get(email)) fail(409,'Email already registered'); const r=db.prepare('INSERT INTO users(name,email,password) VALUES(?,?,?)').run(name,email,bcrypt.hashSync(password,10)); res.status(201).json({id:Number(r.lastInsertRowid),name,email,role:'user'});});
- app.post('/api/auth/login',(req,res)=>{const u=db.prepare('SELECT * FROM users WHERE email=?').get(clean(req.body.email).toLowerCase()); if(!u||typeof req.body.password!=='string'||!bcrypt.compareSync(req.body.password,u.password)) fail(401,'Invalid credentials'); if(req.body.role !== undefined && req.body.role !== u.role) fail(403,'Choose the sign-in option for your account role'); const {password,...user}=u; res.json({user,token:jwt.sign({sub:String(u.id)},secret,{expiresIn:'8h'})});});
- app.use('/api/events',auth); app.use('/api/bookings',auth);
- const list=(req,res)=>{const inventory=req.path==='/api/admin/events'; const now=new Date().toISOString(); let sql='SELECT * FROM events WHERE deleted=0'; const args=[]; if(!inventory){sql+=' AND date>?';args.push(now);} for(const k of ['name','venue','category']) if(clean(req.query[k])) {sql+=` AND instr(lower(${k}),lower(?))>0`;args.push(clean(req.query[k]));} for(const [k,op] of [['from','>='],['to','<=']]) if(req.query[k]){const d=new Date(req.query[k]);if(!Number.isFinite(d.getTime())) fail(400,'Invalid date filter'); if(k==='to'&&/^\d{4}-\d{2}-\d{2}$/.test(req.query[k])) d.setUTCHours(23,59,59,999);sql+=` AND date${op}?`;args.push(d.toISOString());} for(const [k,op] of [['minPrice','>='],['maxPrice','<=']]) if(req.query[k]!==undefined&&req.query[k]!==''){const n=Number(req.query[k]);if(!money(n)) fail(400,'Invalid price filter');sql+=` AND price${op}?`;args.push(Math.round(n*100));} const events=db.prepare(sql+' ORDER BY date').all(...args).map(eventView); if(!inventory)return res.json(events); const overview=db.prepare('SELECT COUNT(*) AS total, COUNT(CASE WHEN date>? THEN 1 END) AS upcoming, COALESCE(SUM(CASE WHEN date>? THEN seats END),0) AS seats FROM events WHERE deleted=0').get(now,now); res.json({events,overview});};
- app.get('/api/admin/events',auth,admin,list); app.get('/api/events',list); app.get('/api/events/search',list);
- app.post('/api/events',admin,(req,res)=>{const values=validateEvent(req.body);if(db.prepare('SELECT id FROM events WHERE code=?').get(values[0])) fail(409,'Event code already exists'); const r=db.prepare('INSERT INTO events(code,name,venue,category,date,price,seats) VALUES(?,?,?,?,?,?,?)').run(...values);res.status(201).json(eventView(getEvent(Number(r.lastInsertRowid))));});
- app.put('/api/events/:id',admin,(req,res)=>{const e=getEvent(req.params.id);const values=validateEvent({...eventView(e),...req.body});if(db.prepare('SELECT id FROM events WHERE code=? AND id<>?').get(values[0],e.id)) fail(409,'Event code already exists');db.prepare('UPDATE events SET code=?,name=?,venue=?,category=?,date=?,price=?,seats=? WHERE id=?').run(...values,e.id);res.json(eventView(getEvent(e.id)));});
- app.delete('/api/events/:id',admin,(req,res)=>{const e=getEvent(req.params.id);if(db.prepare("SELECT id FROM bookings WHERE eventId=? AND status='confirmed'").get(e.id)) fail(409,'Cannot delete an event with confirmed bookings');db.prepare('UPDATE events SET deleted=1 WHERE id=?').run(e.id);res.status(204).end();});
- app.post('/api/events/:id/add-seats',admin,(req,res)=>{const e=getEvent(req.params.id),n=req.body.seats;if(!positive(n)||!Number.isSafeInteger(e.seats+n)) fail(400,'Seats must be a positive whole number');db.prepare('UPDATE events SET seats=seats+? WHERE id=?').run(n,e.id);res.json(eventView(getEvent(e.id)));});
- app.post('/api/events/:id/book',(req,res)=>{const n=req.body.tickets;if(!positive(n)) fail(400,'Tickets must be a positive whole number');const result=transaction(db,()=>{const e=getEvent(req.params.id);if(e.date<=new Date().toISOString()) fail(400,'Event has already started');if(n>e.seats) fail(409,'Not enough seats available');if(!Number.isSafeInteger(n*e.price)) fail(400,'Total price too large');db.prepare('UPDATE events SET seats=seats-? WHERE id=?').run(n,e.id);const r=db.prepare('INSERT INTO bookings(userId,eventId,tickets,total,bookedAt) VALUES(?,?,?,?,?)').run(req.user.id,e.id,n,n*e.price,new Date().toISOString());return {id:Number(r.lastInsertRowid),tickets:n,totalPrice:n*e.price/100,status:'confirmed'};});res.status(201).json(result);});
- app.get('/api/bookings/me',(req,res)=>res.json(db.prepare('SELECT b.*,e.name,e.venue,e.date,e.code FROM bookings b JOIN events e ON e.id=b.eventId WHERE b.userId=? ORDER BY b.id DESC').all(req.user.id).map(({total,...b})=>({...b,totalPrice:total/100}))));
- app.post('/api/bookings/:id/cancel',(req,res)=>{transaction(db,()=>{const b=db.prepare('SELECT * FROM bookings WHERE id=?').get(req.params.id);if(!b) fail(404,'Booking not found');if(b.userId!==req.user.id) fail(403,'Not your booking');if(b.status==='cancelled') fail(409,'Booking already cancelled');const e=getEvent(b.eventId);if(e.date<=new Date().toISOString()) fail(400,'Event has already started');db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(b.id);db.prepare('UPDATE events SET seats=seats+? WHERE id=?').run(b.tickets,e.id);});res.json({status:'cancelled'});});
- app.use((req,res)=>res.status(404).json({message:'Route not found'}));app.use((err,req,res,next)=>{if(!err.status) console.error(err);res.status(err.status||500).json({message:err.status?err.message:'Internal server error'});});return app;
+import express from "express";
+import cors from "cors";
+import { configureAuth } from "./auth.js";
+import { configureEvents } from "./events.js";
+import { configureBookings } from "./bookings.js";
+export function createApp(db, secret) {
+  if (!secret) throw new Error("JWT_SECRET required");
+  const app = express();
+  app.use(cors());
+  app.use(express.json());
+  const { auth, admin } = configureAuth(app, db, secret);
+  app.use("/api/events", auth);
+  app.use("/api/bookings", auth);
+  const getEvent = configureEvents(app, db, auth, admin);
+  configureBookings(app, db, getEvent);
+  app.use((req, res) => res.status(404).json({ message: "Route not found" }));
+  app.use((err, req, res, next) => {
+    if (!err.status) console.error(err);
+    res
+      .status(err.status || 500)
+      .json({ message: err.status ? err.message : "Internal server error" });
+  });
+  return app;
 }
-

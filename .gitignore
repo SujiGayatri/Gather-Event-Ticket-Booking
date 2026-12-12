@@ -4,3 +4,6 @@ dist/
 *.sqlite
 *.sqlite-*
 coverage/
+.env.*
+!.env.example
+*.bundle

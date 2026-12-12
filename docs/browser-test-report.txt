@@ -1,0 +1,20 @@
+TAP version 13
+# (node:13204) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+#   VITE v6.4.6  ready in 1214 ms
+#   ➜  Local:   http://127.0.0.1:15202/
+# API ready
+# Subtest: admin inventory and customer booking lifecycle
+ok 1 - admin inventory and customer booking lifecycle
+  ---
+  duration_ms: 13107.9009
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14874.0451
