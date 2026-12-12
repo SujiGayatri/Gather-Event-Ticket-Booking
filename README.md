@@ -1,52 +1,91 @@
-# Gather — Event Ticket Booking System
-A React/Tailwind SPA with an Express REST API and persistent SQLite storage. Customers register, search upcoming events, book tickets and cancel their own bookings. Administrators manage events and inventory.
+# Gather
 
-## Local setup (Windows PowerShell)
-Install Node.js 22.13+ (Node 22 LTS recommended). SQLite is built into Node; no separate database installation is needed.
+Gather is an event ticket booking application built with React, Vite, Tailwind CSS, Lucide React, Express and SQLite. Customers can search by name, venue, category, date and price, confirm a ticket quantity and total, and cancel their own upcoming bookings. Administrators sign in through a separate entrance to manage inventory, including past events. Dashboard totals cover all active events. Available seats count only upcoming inventory.
 
-Terminal 1:
+## Run on Windows
+
+Install Node.js 22.13 or later with npm. SQLite is included with Node. Open PowerShell in the project root.
+
 ```powershell
 cd backend
-npm install
+npm.cmd ci
 Copy-Item .env.example .env
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 notepad .env
-npm run dev
 ```
-Replace the example JWT secret and admin password with strong private values before starting. The admin is seeded on first startup; registration always creates ordinary users. Database file `backend/events.sqlite` is created automatically. On subsequent startups changing the seed password does not reset an existing account.
 
-Terminal 2 (from project root):
+For a fresh checkout, paste the generated value into JWT_SECRET. Set ADMIN_EMAIL to your chosen administrator email and ADMIN_PASSWORD to a strong private password. Keep existing local configuration when returning to a configured workspace. PORT defaults to 5000 and DB_PATH defaults to events.sqlite relative to the backend directory. Startup provisions the administrator once. Subsequent starts preserve existing accounts. Customer registration always assigns the user role.
+
+```powershell
+npm.cmd run seed
+npm.cmd start
+```
+
+Seeding is optional. It adds four upcoming demo events and skips codes already added that day. In a second PowerShell terminal from the project root, start Vite.
+
 ```powershell
 cd frontend
-npm install
-npm run dev
+npm.cmd ci
+npm.cmd run dev
 ```
-Open the Vite URL (usually http://localhost:5173). Sign in as the configured admin, create a future event, then sign out and register a customer. Book and cancel tickets. Use `VITE_API_URL` to override the default API base URL.
 
-## Architecture
-`backend/src/db.js` owns the schema and transaction helper; `app.js` implements validation, authorization and API handlers; `server.js` handles startup and admin seeding. `frontend/src/api.js` wraps HTTP requests; `App.jsx` contains auth, event cards, editor and booking views. Prices are stored as integer paise; booking totals are snapshots. Booking and cancellation run inside SQLite immediate transactions to avoid partial updates and overselling. Deleted events are soft-deleted to preserve historical records; deletion is blocked while confirmed bookings exist (an additional safety decision). Event codes are normalized to uppercase and remain reserved after deletion. Dates are stored as UTC ISO strings. Date-only search filters use UTC days.
+Open the local URL printed by Vite. For a different backend address set VITE_API_URL in frontend/.env to the full API base including /api. Use **Admin Login** with the configured account. Use **Customer Login** and **Create an account** to try the customer workflow.
 
-## API
-| Method | Path | Access |
+## Design and storage
+
+React manages the login, events, bookings and admin hash routes. The shared API client attaches the bearer token. Express checks the token and looks up the account role on protected requests. The SQLite schema and transaction helper are in backend/src/db.js. Domain handlers are in auth.js, events.js and bookings.js. See [the interview guide](PROJECT_EXPLANATION.md) for the request flow and design decisions.
+
+| Table | Stored data |
+|---|---|
+| users | ID, name, unique email, bcrypt password hash, role |
+| events | ID, unique uppercase code, name, venue, category, UTC date/time, unit price in paise, available seats, deletion flag |
+| bookings | ID, user and event foreign keys, ticket quantity, original total in paise, booking time, confirmed or cancelled status |
+
+## API reference
+
+All paths below begin with /api. Protected endpoints require an Authorization header with a Bearer token. JSON responses use rupees for prices. Errors include a message.
+
+| Method | Path | Access and behavior |
 |---|---|---|
-| POST | /api/auth/register, /api/auth/login | Public |
-| GET | /api/events, /api/events/search | Authenticated |
-| POST | /api/events | Admin |
-| PUT, DELETE | /api/events/:id | Admin |
-| POST | /api/events/:id/book | Authenticated |
-| POST | /api/events/:id/add-seats | Admin |
-| GET | /api/bookings/me | Authenticated |
-| POST | /api/bookings/:id/cancel | Booking owner |
+| POST | /auth/register | Public. Accepts name, email and password |
+| POST | /auth/login | Public. Accepts email, password and optional role (user or admin). Returns user and eight-hour token |
+| GET | /events | Authenticated. Upcoming events |
+| GET | /events/search | Authenticated. Filters by name, venue, category, from, to, minPrice and maxPrice |
+| GET | /admin/events | Administrator. Filtered inventory plus unfiltered overview |
+| POST | /events | Administrator. Creates an event with code, name, venue, category, date, price and seats |
+| PUT | /events/:id | Administrator. Updates supplied event fields |
+| DELETE | /events/:id | Administrator. Soft-deletes an event when it has no confirmed bookings |
+| POST | /events/:id/add-seats | Administrator. Accepts a positive integer seats |
+| POST | /events/:id/book | Authenticated. Accepts a positive integer tickets |
+| GET | /bookings/me | Authenticated. Returns the caller’s booking history |
+| POST | /bookings/:id/cancel | Owner. Cancels a confirmed booking before the event starts |
 
-Search parameters: `name`, `venue`, `category`, `from`, `to`, `minPrice`, `maxPrice`. Protected requests require `Authorization: Bearer TOKEN`. Event fields: `code`, `name`, `venue`, `category`, `date`, `price`, `seats`.
+Date-only search bounds use UTC days. Booking and cancellation change inventory and booking records in a single immediate transaction. Deleted event codes stay reserved.
 
-## Tests
-From backend: `npm test`. To save a report in PowerShell: `npm test 2>&1 | Tee-Object -FilePath ../docs/test-report.txt`. From frontend: `npm run build`. Tests use temporary on-disk databases, not production data. See docs/test-report.txt for verification status.
+## Verification
+
+Run npm.cmd test from backend for the Vitest and Supertest suite. Run npm.cmd test from frontend for the Chrome workflow and npm.cmd run build for the production bundle. The browser test needs installed Chrome, both packages’ dependencies and free local ports 15201 and 15202. Set CHROME_CHANNEL to msedge to use installed Edge. Set GATHER_SCREENSHOTS to 1 to regenerate screenshots. Tests use disposable databases and synthetic accounts.
+
+The API suite passed 18 tests. The browser suite passed one end-to-end scenario covering admin event creation, customer registration, persisted login, booking confirmation, cancellation and restored seats. Vite produced the production bundle. [API results](docs/test-report.txt) · [Browser results](docs/browser-test-report.txt) · [Build output](docs/build-report.txt)
 
 ## Screenshots
-Pending local verification: capture login, admin dashboard, customer event search and My Bookings. Save in docs/screenshots and embed here before submission.
+
+![Customer and administrator login](docs/screenshots/login.png)
+![Administrator inventory](docs/screenshots/admin.png)
+![Customer event catalogue](docs/screenshots/events.png)
+![Customer booking history](docs/screenshots/bookings.png)
 
 ## My AI Usage
-ChatGPT generated the initial architecture, backend, frontend, tests and setup documentation in response to my request for a complete implementation under a tight deadline. The initial implementation and tests were generated in the same session, not through a verified test-first development sequence. AI reduced initial coding effort but generated code still requires independent review, execution, security checks and debugging. I must be able to explain the transaction boundaries, authentication and validation decisions. Add my actual local verification results, changes and personal reflection here before submitting. Complete AI session history belongs in `prompts/` as required by the assessment.
 
-## Submission workflow
-Create a fresh Git repository. Do not fabricate TDD history. For subsequent improvements, write a failing test, run it, commit it, implement the fix, rerun and commit, then refactor and rerun. Include the AI co-author trailer on every AI-assisted commit: `Co-authored-by: ChatGPT <AI@users.noreply.github.com>`. Do not commit secrets, databases or node_modules. Add genuine screenshots, test report and unedited AI chat history before sharing the repository.
+ChatGPT generated the initial Gather application, API tests and documentation. Codex inspected that baseline against the assessment, added failing role and inventory tests, implemented the fixes, and used a real Chrome workflow to develop and verify the two portals. Codex also reorganized the API, ran the suites and production build, captured screenshots and prepared this documentation. The first Git commit imports the supplied project. The test-first evidence applies to the subsequent portal work.
+
+**Personal reflection for the applicant to complete.** Describe one AI suggestion you verified or changed, how you checked it and how using AI affected your own work.
+
+## Submission
+
+Place complete original AI conversations or public conversation share links in prompts/ and complete the reflection before submission. Commit the finished material with the relevant AI co-author trailers. Submit a public repository link or create and verify a private Git bundle from the repository root.
+
+```powershell
+git bundle create your-full-name.bundle --all
+git bundle verify your-full-name.bundle
+```
