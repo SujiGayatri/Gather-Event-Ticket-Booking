@@ -23,3 +23,19 @@ it('rejects past events',async()=>{await call('put',`/events/${event.id}`,admin,
 it('prevents overselling concurrent requests',async()=>{const results=await Promise.all([book(4),book(4)]);expect(results.map(r=>r.status).sort()).toEqual([201,409]);expect(seats()).toBe(1);});
 it('only owner can cancel, restores seats once',async()=>{const b=(await book()).body;expect((await cancel(b.id,other)).status).toBe(403);expect(seats()).toBe(3);expect((await cancel(b.id)).status).toBe(200);expect(seats()).toBe(5);expect((await cancel(b.id)).status).toBe(409);expect(seats()).toBe(5);expect((await call('get','/bookings/me',user)).body[0].status).toBe('cancelled');});
 it('cannot cancel after event starts',async()=>{const b=(await book()).body;await call('put',`/events/${event.id}`,admin,{date:'2000-01-01T00:00:00Z'});expect((await cancel(b.id)).status).toBe(400);expect(seats()).toBe(3);});});
+
+it('rejects a valid password at the wrong role entrance', async () => {
+  for (const [email, role] of [['user@test.com', 'admin'], ['admin@test.com', 'user']]) {
+    const result = await call('post', '/auth/login', null, { email, password: 'password123', role });
+    expect(result.status).toBe(403);
+    expect(result.body.token).toBeUndefined();
+  }
+});
+
+it('provides an admin inventory including past events and unfiltered totals', async () => {
+  await call('post', '/events', admin, { ...payload(), code: 'PAST', date: '2000-01-01' });
+  expect((await call('get', '/admin/events', user)).status).toBe(403);
+  const result = await call('get', '/admin/events?name=missing', admin);
+  expect(result.body).toEqual({ events: [], overview: { total: 2, upcoming: 1, seats: 5 } });
+  expect((await call('get', '/admin/events', admin)).body.events).toHaveLength(2);
+});
