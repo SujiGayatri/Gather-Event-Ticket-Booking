@@ -14,7 +14,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 notepad .env
 ```
 
-For a fresh checkout, paste the generated value into JWT_SECRET. Set ADMIN_EMAIL to your chosen administrator email and ADMIN_PASSWORD to a strong private password. Keep existing local configuration when returning to a configured workspace. PORT defaults to 5000 and DB_PATH defaults to events.sqlite relative to the backend directory. Startup provisions the administrator once. Subsequent starts preserve existing accounts. Customer registration always assigns the user role.
+For a fresh checkout, paste the generated value into JWT_SECRET. Set ADMIN_EMAIL to your chosen administrator email and ADMIN_PASSWORD to a strong private password. Keep existing local configuration when returning to a configured workspace. PORT defaults to 5000 and DB_PATH defaults to events.sqlite relative to the backend directory. Startup provisions the administrator once. Subsequent starts preserve existing accounts. Customer registration always assigns the user role. To reset an existing administrator password, set ADMIN_EMAIL and the new ADMIN_PASSWORD in backend/.env, then run npm.cmd run admin:reset-password from backend. The command updates that administrator in the configured database, and the next login uses the new password immediately.
 
 ```powershell
 npm.cmd run seed
