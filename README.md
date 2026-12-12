@@ -79,7 +79,13 @@ The API suite passed 18 tests. The browser suite passed one end-to-end scenario 
 
 ChatGPT generated the initial Gather application, API tests and documentation. Codex inspected that baseline against the assessment, added failing role and inventory tests, implemented the fixes, and used a real Chrome workflow to develop and verify the two portals. Codex also reorganized the API, ran the suites and production build, captured screenshots and prepared this documentation. The first Git commit imports the supplied project. The test-first evidence applies to the subsequent portal work.
 
-**Personal reflection for the applicant to complete.** Describe one AI suggestion you verified or changed, how you checked it and how using AI affected your own work.
+**Personal Reflection**
+
+Using AI tools helped me accelerate development and complete the application within a limited timeframe. During manual testing, I identified an administrator authentication issue despite the automated tests passing. I used Codex to investigate the issue and subsequently verified the administrator login.
+
+I also manually tested event creation, search, filtering, ticket booking, duplicate event code validation, sold-out restrictions, cancellation, and seat restoration. All these manual test scenarios passed.
+
+This experience helped me understand the importance of combining AI-assisted development with manual verification, automated testing, and human judgment rather than relying solely on AI-generated results.
 
 ## Submission
 
