@@ -1,1 +1,30 @@
-Pending: install dependencies and execute npm test locally. No passing results are claimed.
+
+ RUN  v3.2.7 C:/SUJI/drives/Incubyte/event-ticket/backend
+
+(node:5212) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ tests/api.test.js (18 tests) 14701ms
+   ✓ Authentication and events > requires authentication and prevents role escalation  928ms
+   ✓ Authentication and events > rejects duplicate email and invalid credentials  859ms
+   ✓ Authentication and events > rejects duplicate codes on create and update  975ms
+   ✓ Authentication and events > filters by all supported fields  752ms
+   ✓ Authentication and events > updates, adds seats and deletes  740ms
+   ✓ Booking rules > stores booking and original price, decreases seats  927ms
+   ✓ Booking rules > rejects invalid quantity 0 without changing seats  730ms
+   ✓ Booking rules > rejects invalid quantity -1 without changing seats  711ms
+   ✓ Booking rules > rejects invalid quantity 1.5 without changing seats  694ms
+   ✓ Booking rules > rejects invalid quantity 2 without changing seats  939ms
+   ✓ Booking rules > rejects invalid quantity null without changing seats  671ms
+   ✓ Booking rules > rejects invalid quantity 6 without changing seats  778ms
+   ✓ Booking rules > rejects past events  790ms
+   ✓ Booking rules > prevents overselling concurrent requests  755ms
+   ✓ Booking rules > only owner can cancel, restores seats once  843ms
+   ✓ Booking rules > cannot cancel after event starts  906ms
+   ✓ rejects a valid password at the wrong role entrance  853ms
+   ✓ provides an admin inventory including past events and unfiltered totals  841ms
+
+ Test Files  1 passed (1)
+      Tests  18 passed (18)
+   Start at  15:25:29
+   Duration  17.24s (transform 131ms, setup 0ms, collect 1.06s, tests 14.70s, environment 1ms, prepare 543ms)
+
